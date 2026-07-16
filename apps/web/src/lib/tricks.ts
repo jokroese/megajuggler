@@ -97,8 +97,8 @@ export function availableObjectCounts(tricks: Trick[]): number[] {
   ].toSorted((left, right) => left - right);
 }
 
-export function animationUrl(trick: Trick, extension: "webm" | "mp4"): string {
-  return `/data/media/loj/${trick.id}.${extension}`;
+export function animationUrl(trick: Trick): string {
+  return `/data/media/loj/${trick.id}.mp4`;
 }
 
 export function descriptionPreview(description: string | null, maxLength = 220): string | null {

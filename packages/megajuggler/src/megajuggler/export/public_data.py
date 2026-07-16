@@ -44,6 +44,11 @@ def build_public_tricks(
     raw_tricks_path = interim_dir / "tricks.json"
     raw_tricks = json.loads(raw_tricks_path.read_text(encoding="utf-8"))
 
+    # Rebuild production media from scratch so removed tricks and legacy GIF,
+    # WebM, or PNG artefacts cannot remain in a release.
+    if convert_media and media_output_dir.exists():
+        shutil.rmtree(media_output_dir)
+
     title_to_id = {trick["title"]: slugify(trick["title"]) for trick in raw_tricks}
     tricks: list[Trick] = []
     for raw in raw_tricks:
@@ -137,48 +142,13 @@ def build_animation_media(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = slugify(title)
-    gif_path = output_dir / f"{stem}.gif"
-    webm_path = output_dir / f"{stem}.webm"
     mp4_path = output_dir / f"{stem}.mp4"
 
-    if needs_update(source_path, gif_path):
-        shutil.copyfile(source_path, gif_path)
-
-    convert_gif_to_webm(source_path=source_path, output_path=webm_path)
     convert_gif_to_mp4(source_path=source_path, output_path=mp4_path)
 
 
 def needs_update(source_path: Path, output_path: Path) -> bool:
     return not output_path.exists() or output_path.stat().st_mtime < source_path.stat().st_mtime
-
-
-def convert_gif_to_webm(*, source_path: Path, output_path: Path) -> None:
-    if not needs_update(source_path, output_path):
-        return
-
-    run_ffmpeg(
-        [
-            "ffmpeg",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-y",
-            "-i",
-            str(source_path),
-            "-an",
-            "-vf",
-            "fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2",
-            "-c:v",
-            "libvpx-vp9",
-            "-b:v",
-            "0",
-            "-crf",
-            "36",
-            "-pix_fmt",
-            "yuv420p",
-            str(output_path),
-        ]
-    )
 
 
 def convert_gif_to_mp4(*, source_path: Path, output_path: Path) -> None:
@@ -216,5 +186,5 @@ def run_ffmpeg(command: list[str]) -> None:
     try:
         subprocess.run(command, check=True)
     except FileNotFoundError as caught:
-        msg = "ffmpeg is required to convert Library of Juggling GIFs to WebM/MP4."
+        msg = "ffmpeg is required to convert Library of Juggling GIFs to MP4."
         raise RuntimeError(msg) from caught

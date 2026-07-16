@@ -147,8 +147,8 @@ describe("availableObjectCounts", () => {
 });
 
 describe("animationUrl", () => {
-  test("derives animation URLs from trick ID", () => {
-    expect(animationUrl(tricks[0], "webm")).toBe("/data/media/loj/cascade.webm");
+  test("derives the MP4 animation URL from the trick ID", () => {
+    expect(animationUrl(tricks[0])).toBe("/data/media/loj/cascade.mp4");
   });
 });
 

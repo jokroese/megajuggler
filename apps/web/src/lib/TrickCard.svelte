@@ -42,6 +42,7 @@
 <article class="trick-card">
   <video
     class="trick-animation"
+    src={animationUrl(trick)}
     autoplay
     loop
     muted
@@ -50,8 +51,7 @@
     width="160"
     aria-label={`${trick.title} animation`}
   >
-    <source src={animationUrl(trick, "webm")} type="video/webm" />
-    <source src={animationUrl(trick, "mp4")} type="video/mp4" />
+    Your browser cannot play this animation.
   </video>
 
   <div class="trick-content">
