@@ -6,9 +6,13 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "pnpm run build:data && pnpm --filter @megajuggler/web dev",
-    "build": "pnpm run build:data && pnpm --filter @megajuggler/web build",
+    "dev": "pnpm run verify:public-data && pnpm --filter @megajuggler/web dev",
+    "dev:data": "pnpm run build:data && pnpm run dev",
+    "build": "pnpm run build:web",
+    "build:web": "pnpm run verify:public-data && pnpm --filter @megajuggler/web build",
+    "build:all": "pnpm run build:data && pnpm run build:web",
     "preview": "pnpm --filter @megajuggler/web preview",
+    "verify:public-data": "node scripts/verify-public-data.mjs",
     "fmt": "biome format .",
     "fmt:write": "biome format --write .",
     "lint": "biome lint .",

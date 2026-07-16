@@ -21,4 +21,6 @@ data/interim/
 repomix-output.xml
 
 data/public/
-apps/web/static/data/
+
+# apps/web/static/data is generated, deployable input and is committed.
+# Raw, interim, and duplicate public build directories remain ignored above.

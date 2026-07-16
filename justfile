@@ -1,29 +1,40 @@
 install:
-    mise install
-    mise x -- pnpm install --frozen-lockfile
-    mise x -- uv sync --all-packages
+    pnpm install --frozen-lockfile
+    uv sync --all-packages --frozen
+
+verify-data:
+    pnpm run verify:public-data
 
 dev:
-    mise x -- pnpm run dev
+    pnpm run dev
+
+dev-data:
+    pnpm run dev:data
 
 fetch-loj:
-    mise x -- uv run megajuggler loj fetch
+    uv run megajuggler loj fetch
 
 parse-loj:
-    mise x -- uv run megajuggler loj parse
+    uv run megajuggler loj parse
 
 data:
-    mise x -- uv run megajuggler data build
+    uv run megajuggler data build
 
 schema:
-    mise x -- uv run megajuggler schema export
+    uv run megajuggler schema export
+
+build:
+    pnpm run build:web
+
+preview: build
+    pnpm run preview
 
 check:
-    mise x -- pnpm run check
-    mise x -- pnpm run typecheck
-    mise x -- pnpm run test
+    pnpm run check
+    pnpm run typecheck
+    pnpm run test
 
 fix:
-    mise x -- pnpm exec biome check --write .
-    mise x -- uv run ruff check --fix .
-    mise x -- uv run ruff format .
+    pnpm exec biome check --write .
+    uv run ruff check --fix .
+    uv run ruff format .

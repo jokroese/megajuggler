@@ -4,7 +4,7 @@ Python data tooling for Megajuggler.
 
 ## Requirements
 
-Building public media requires `ffmpeg` on `PATH`. Library of Juggling GIFs are cached in `data/raw/loj-media` and converted to WebM plus MP4 during `data build`.
+Building public media requires `ffmpeg` on `PATH`. Library of Juggling GIFs are cached in `data/raw/loj-media` and converted to MP4 during `data build`. GIFs are ingestion inputs only and are not included in production output.
 
 ## Commands
 
