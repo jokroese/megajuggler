@@ -49,11 +49,8 @@ def import_repository(
         trick_data["object_count"] = entry.object_count
         tricks.append(trick_data)
 
-        media = trick_data.get("media")
-        if isinstance(media, list) and media and isinstance(media[0], dict):
-            source_url = media[0].get("url")
-            if isinstance(source_url, str):
-                primary_media_urls.append(source_url)
+        if trick.media:
+            primary_media_urls.append(str(trick.media[0].url))
 
     if media_archive is not None:
         extract_media_archive(media_archive, primary_media_urls, output_dir=media_output_dir)
