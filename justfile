@@ -16,6 +16,7 @@ fetch-loj:
 
 data:
     uv run megajuggler data build
+    pnpm run verify:public-data
 
 schema:
     uv run megajuggler schema export
@@ -27,6 +28,7 @@ preview: build
     pnpm run preview
 
 check:
+    pnpm run verify:public-data
     pnpm run check
     pnpm run typecheck
     pnpm run test

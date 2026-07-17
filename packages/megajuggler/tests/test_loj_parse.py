@@ -52,3 +52,65 @@ def test_parse_trick_page() -> None:
     assert trick.media[0].src == "../../JugglingGifs/3balltricks/alsslide.gif"
     assert trick.description_text is not None
     assert "Al's Slide is a three ball pattern" in trick.description_text
+
+
+def test_parse_prerequisites_excludes_related_tricks() -> None:
+    html = """
+<h1 id="Trickname">Burst Box</h1>
+<ul id="otherinfo">
+  <li>
+    <strong>Prerequisites:</strong>
+    <a href="BrokenBox.html">Broken Box</a>
+    <strong>Related Tricks:</strong>
+    <a href="GilligansBox.html">Gilligan's Box</a>
+  </li>
+</ul>
+"""
+
+    trick = parse_trick_page(
+        html,
+        source_url="https://libraryofjuggling.com/Tricks/3balltricks/BurstBox.html",
+    )
+
+    assert [prerequisite.title for prerequisite in trick.prerequisites] == ["Broken Box"]
+
+
+def test_parse_prerequisites_stops_before_related_tricks() -> None:
+    html = """
+<h1 id="Trickname">Broken Box</h1>
+<ul id="otherinfo">
+  <li>
+    <strong>Prerequisites:</strong>
+    <a href="Box.html">Box</a>,
+    <a href="ShowerCascade.html">Shower-Cascade</a> (optional)
+    <strong>Related Tricks:</strong>
+    <a href="BurstBox.html">Burst Box</a>
+  </li>
+</ul>
+"""
+
+    trick = parse_trick_page(
+        html,
+        source_url="https://libraryofjuggling.com/Tricks/3balltricks/BrokenBox.html",
+    )
+
+    assert [prerequisite.title for prerequisite in trick.prerequisites] == [
+        "Box",
+        "Shower-Cascade",
+    ]
+
+
+def test_parse_plain_text_prerequisite() -> None:
+    html = """
+<h1 id="Trickname">Example</h1>
+<ul id="otherinfo">
+  <li><strong>Prerequisites:</strong> Basic pattern</li>
+</ul>
+"""
+
+    trick = parse_trick_page(
+        html,
+        source_url="https://libraryofjuggling.com/Tricks/Example.html",
+    )
+
+    assert [prerequisite.title for prerequisite in trick.prerequisites] == ["Basic pattern"]

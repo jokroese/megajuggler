@@ -46,14 +46,13 @@ cache, rebuild the public dataset, then commit the reviewed output:
 ```bash
 just fetch-loj
 just data
-just verify-data
 git add apps/web/static/data sources.lock.json
 ```
 
 `just fetch-loj` downloads the pinned Library of Juggling commit tarball and
 animation archive, verifies their SHA-256 checksums, and extracts them under
 `data/sources/libraryofjuggling`. Matching cached files are reused. `just data`
-consumes only that local cache.
+consumes only that local cache and verifies the generated public dataset.
 
 Source fetch is intentionally separate from application deployment. Coolify and
 CI build only from the reviewed, committed public dataset and never contact

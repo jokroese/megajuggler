@@ -176,8 +176,32 @@ def parse_difficulty(value: str | None) -> int | None:
     return int(match.group(0)) if match else None
 
 
+def parse_info_fragment(item: Tag) -> BeautifulSoup | None:
+    """Extract the content associated with the first labelled field.
+
+    Some Library of Juggling pages put multiple labelled fields, such as
+    "Prerequisites" and "Related Tricks", in the same list item. Stop at
+    the next label so links from later fields are not treated as prerequisites.
+    """
+    label = item.find("strong")
+    if label is None:
+        return None
+
+    parts: list[str] = []
+    for sibling in label.next_siblings:
+        if isinstance(sibling, Tag) and sibling.name == "strong":
+            break
+        parts.append(str(sibling))
+
+    return BeautifulSoup("".join(parts), "html.parser")
+
+
 def parse_prerequisites(item: Tag, *, source_url: str) -> list[LojPrerequisite]:
-    anchors = item.select("a[href]")
+    fragment = parse_info_fragment(item)
+    if fragment is None:
+        return []
+
+    anchors = fragment.select("a[href]")
     if anchors:
         return [
             LojPrerequisite(
@@ -188,7 +212,7 @@ def parse_prerequisites(item: Tag, *, source_url: str) -> list[LojPrerequisite]:
             for anchor in anchors
         ]
 
-    value = parse_info_value(item)
+    value = clean_text(fragment.get_text(" ", strip=True))
     if not value or value.lower() in {"none", "n/a"}:
         return []
     return [LojPrerequisite(title=value)]
