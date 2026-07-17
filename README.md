@@ -34,22 +34,30 @@ command with `mise exec --`, for example:
 mise exec -- just check
 ```
 
-Data ingestion and media conversion require `ffmpeg`. Building the deployable
+Source imports and media conversion require `ffmpeg`. Building the deployable
 web application does not: its validated public dataset is committed under
 `apps/web/static/data`.
 
 ## Update public data
 
+Upstream sources are pinned in `sources.lock.json`. Fetch them into the local
+cache, rebuild the public dataset, then commit the reviewed output:
+
 ```bash
 just fetch-loj
-just parse-loj
 just data
 just verify-data
-git add apps/web/static/data
+git add apps/web/static/data sources.lock.json
 ```
 
-Fetching upstream data is intentionally separate from application deployment.
-Coolify and CI build only from the reviewed, committed public dataset.
+`just fetch-loj` downloads the pinned Library of Juggling commit tarball and
+animation archive, verifies their SHA-256 checksums, and extracts them under
+`data/sources/libraryofjuggling`. Matching cached files are reused. `just data`
+consumes only that local cache.
+
+Source fetch is intentionally separate from application deployment. Coolify and
+CI build only from the reviewed, committed public dataset and never contact
+upstream.
 
 ## Develop
 
@@ -99,4 +107,4 @@ Configure the repository as a static Nixpacks application:
 - Health-check path: `/`
 
 Public data and MP4 animations are committed under `apps/web/static/data`.
-Do not run the scraping or FFmpeg pipeline during deployment.
+Do not run the source fetch or FFmpeg pipeline during deployment.

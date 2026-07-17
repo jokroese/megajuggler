@@ -17,12 +17,32 @@ def data_dir() -> Path:
     return find_repo_root() / "data"
 
 
-def raw_loj_dir() -> Path:
-    return data_dir() / "raw" / "loj"
+def sources_lock_path() -> Path:
+    return find_repo_root() / "sources.lock.json"
 
 
-def raw_loj_media_dir() -> Path:
-    return data_dir() / "raw" / "loj-media"
+def sources_dir() -> Path:
+    return data_dir() / "sources"
+
+
+def loj_sources_dir() -> Path:
+    return sources_dir() / "libraryofjuggling"
+
+
+def loj_repository_dir() -> Path:
+    return loj_sources_dir() / "repository"
+
+
+def loj_source_archive_path() -> Path:
+    return loj_sources_dir() / "source.tar.gz"
+
+
+def loj_media_archive_path() -> Path:
+    return loj_sources_dir() / "juggling_gifs.zip"
+
+
+def loj_media_dir() -> Path:
+    return loj_sources_dir() / "media"
 
 
 def interim_loj_dir() -> Path:

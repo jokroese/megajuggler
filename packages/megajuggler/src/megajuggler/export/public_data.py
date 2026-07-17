@@ -9,14 +9,14 @@ from typing import Any, cast
 
 from megajuggler.paths import (
     interim_loj_dir,
+    loj_media_dir,
     public_data_dir,
     public_media_dir,
-    raw_loj_media_dir,
     web_static_data_dir,
     web_static_media_dir,
 )
 from megajuggler.schema.models import Trick
-from megajuggler.sources.loj.fetch import url_to_media_cache_path
+from megajuggler.sources.loj.media import media_cache_path
 
 
 def slugify(value: str) -> str:
@@ -38,7 +38,7 @@ def build_public_tricks(
 ) -> Path:
     interim_dir = interim_dir or interim_loj_dir()
     output_dir = output_dir or public_data_dir()
-    media_input_dir = media_input_dir or raw_loj_media_dir()
+    media_input_dir = media_input_dir or loj_media_dir()
     media_output_dir = media_output_dir or public_media_dir()
 
     raw_tricks_path = interim_dir / "tricks.json"
@@ -135,7 +135,7 @@ def build_animation_media(
     input_dir: Path,
     output_dir: Path,
 ) -> None:
-    source_path = input_dir / url_to_media_cache_path(source_url)
+    source_path = input_dir / media_cache_path(source_url)
     if not source_path.exists():
         msg = f"Missing cached animation media: {source_path}"
         raise FileNotFoundError(msg)

@@ -6,7 +6,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "pnpm run verify:public-data && pnpm --filter @megajuggler/web dev",
+    "dev": "pnpm --filter @megajuggler/web dev",
     "dev:data": "pnpm run build:data && pnpm run dev",
     "build": "pnpm run build:web",
     "build:web": "pnpm run verify:public-data && pnpm --filter @megajuggler/web build",
@@ -20,7 +20,6 @@
     "typecheck": "pnpm -r --if-present typecheck && pnpm exec pyright",
     "test": "pnpm -r --if-present test && uv run pytest",
     "fetch:loj": "uv run megajuggler loj fetch",
-    "parse:loj": "uv run megajuggler loj parse",
     "build:data": "uv run megajuggler data build",
     "schema:generate": "uv run megajuggler schema export"
   },

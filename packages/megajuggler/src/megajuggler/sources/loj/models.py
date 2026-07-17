@@ -3,12 +3,12 @@ from __future__ import annotations
 from pydantic import BaseModel, Field, HttpUrl
 
 
-class LojLink(BaseModel):
+class LojCatalogueEntry(BaseModel):
     title: str
-    href: str
-    url: HttpUrl
-    category: str | None = None
-    object_count: int | None = None
+    relative_path: str
+    source_url: HttpUrl | str
+    difficulty: int = Field(ge=1, le=10)
+    object_count: int = Field(gt=0)
 
 
 class LojTutorialLink(BaseModel):
@@ -37,8 +37,8 @@ class LojTrickPage(BaseModel):
     relative_path: str | None = None
     siteswap: str | None = None
     difficulty: int | None = Field(default=None, ge=1, le=10)
-    prerequisites: list[LojPrerequisite] = Field(default_factory=lambda: list[LojPrerequisite]())
-    tutorials: list[LojTutorialLink] = Field(default_factory=lambda: list[LojTutorialLink]())
-    media: list[LojMedia] = Field(default_factory=lambda: list[LojMedia]())
+    prerequisites: list[LojPrerequisite] = Field(default_factory=list)
+    tutorials: list[LojTutorialLink] = Field(default_factory=list)
+    media: list[LojMedia] = Field(default_factory=list)
     description_text: str | None = None
     description_html: str | None = None

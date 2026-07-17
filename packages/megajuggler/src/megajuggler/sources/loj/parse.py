@@ -1,16 +1,14 @@
 from __future__ import annotations
 
+import json
 import re
-from collections.abc import Iterable
 from pathlib import PurePosixPath
-from typing import cast
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup, Tag
-from pydantic import HttpUrl
 
 from megajuggler.sources.loj.models import (
-    LojLink,
+    LojCatalogueEntry,
     LojMedia,
     LojPrerequisite,
     LojTrickPage,
@@ -19,44 +17,79 @@ from megajuggler.sources.loj.models import (
 
 LOJ_BASE_URL = "https://libraryofjuggling.com/"
 
-_OBJECT_COUNTS = {
-    "three": 3,
-    "four": 4,
-    "five": 5,
-    "six": 6,
-    "seven": 7,
-}
 
+def parse_catalogue(raw: str, *, base_url: str = LOJ_BASE_URL) -> list[LojCatalogueEntry]:
+    """Parse the fixed top-level fields in Library of Juggling's tricks.yml."""
+    entries: list[LojCatalogueEntry] = []
+    current: dict[str, str] = {}
 
-def parse_homepage_links(html: str, *, base_url: str = LOJ_BASE_URL) -> list[LojLink]:
-    """Parse the Library of Juggling homepage navigation into trick links."""
-    soup = BeautifulSoup(html, "html.parser")
-    sidebar = soup.select_one("#sidebar")
-    if sidebar is None:
-        msg = "Could not find #sidebar in Library of Juggling homepage"
+    for line_number, line in enumerate(raw.splitlines(), start=1):
+        if line.startswith("- name:"):
+            if current:
+                entries.append(catalogue_entry(current, base_url=base_url, line_number=line_number))
+            current = {"name": parse_catalogue_scalar(line.partition(":")[2])}
+            continue
+
+        if not current or not line.startswith("  ") or line.startswith("    "):
+            continue
+
+        key, separator, value = line.strip().partition(":")
+        if separator and key in {"url", "difficulty", "balls"}:
+            current[key] = parse_catalogue_scalar(value)
+
+    if current:
+        entries.append(catalogue_entry(current, base_url=base_url, line_number=None))
+
+    if not entries:
+        msg = "Library of Juggling catalogue contains no top-level tricks."
         raise ValueError(msg)
 
-    links: list[LojLink] = []
-    for heading in sidebar.select("h3"):
-        category = clean_text(heading.get_text(" ", strip=True))
-        object_count = object_count_from_category(category)
-        group = heading.find_next_sibling("ul")
-        if group is None:
-            continue
-        for anchor in group.select("a[href]"):
-            href = str(anchor["href"])
-            if not is_trick_href(href):
-                continue
-            links.append(
-                LojLink(
-                    title=clean_text(anchor.get_text(" ", strip=True)),
-                    href=href,
-                    url=cast(HttpUrl, urljoin(base_url, href)),
-                    category=category,
-                    object_count=object_count,
-                )
-            )
-    return dedupe_links(links)
+    return entries
+
+
+def catalogue_entry(
+    values: dict[str, str], *, base_url: str, line_number: int | None
+) -> LojCatalogueEntry:
+    location = f" before line {line_number}" if line_number is not None else ""
+    missing = [key for key in ("name", "url", "difficulty", "balls") if not values.get(key)]
+    if missing:
+        msg = f"Incomplete Library of Juggling catalogue entry{location}: {', '.join(missing)}"
+        raise ValueError(msg)
+
+    relative_path = values["url"]
+    path = PurePosixPath(relative_path)
+    if path.is_absolute() or ".." in path.parts or path.suffix != ".html":
+        msg = f"Invalid Library of Juggling trick path: {relative_path}"
+        raise ValueError(msg)
+
+    try:
+        difficulty = int(values["difficulty"])
+        object_count = int(values["balls"])
+    except ValueError as caught:
+        msg = f"Invalid numeric catalogue values for {values['name']}"
+        raise ValueError(msg) from caught
+
+    return LojCatalogueEntry(
+        title=values["name"],
+        relative_path=relative_path,
+        source_url=urljoin(base_url, relative_path),
+        difficulty=difficulty,
+        object_count=object_count,
+    )
+
+
+def parse_catalogue_scalar(raw: str) -> str:
+    value = raw.strip()
+    if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
+        try:
+            decoded = json.loads(value)
+        except json.JSONDecodeError as caught:
+            msg = f"Invalid quoted catalogue value: {value}"
+            raise ValueError(msg) from caught
+        return decoded if isinstance(decoded, str) else str(decoded)
+    if len(value) >= 2 and value.startswith("'") and value.endswith("'"):
+        return value[1:-1].replace("''", "'")
+    return value
 
 
 def parse_trick_page(
@@ -65,7 +98,7 @@ def parse_trick_page(
     source_url: str,
     relative_path: str | None = None,
 ) -> LojTrickPage:
-    """Parse a Library of Juggling trick page."""
+    """Parse a Library of Juggling trick source page."""
     soup = BeautifulSoup(html, "html.parser")
     title = parse_title(soup)
 
@@ -196,34 +229,6 @@ def parse_media(soup: BeautifulSoup, *, source_url: str) -> list[LojMedia]:
             )
         )
     return media
-
-
-def is_trick_href(href: str) -> bool:
-    return href.startswith("Tricks/") and href.endswith(".html")
-
-
-def object_count_from_category(category: str | None) -> int | None:
-    if not category:
-        return None
-    first_word = category.split(maxsplit=1)[0].lower()
-    return _OBJECT_COUNTS.get(first_word)
-
-
-def dedupe_links(links: Iterable[LojLink]) -> list[LojLink]:
-    seen: set[str] = set()
-    result: list[LojLink] = []
-    for link in links:
-        key = canonical_path(str(link.url))
-        if key in seen:
-            continue
-        seen.add(key)
-        result.append(link)
-    return result
-
-
-def canonical_path(url: str) -> str:
-    parsed = urlparse(url)
-    return str(PurePosixPath(parsed.path))
 
 
 def clean_text(text: str) -> str:

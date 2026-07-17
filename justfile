@@ -14,9 +14,6 @@ dev-data:
 fetch-loj:
     uv run megajuggler loj fetch
 
-parse-loj:
-    uv run megajuggler loj parse
-
 data:
     uv run megajuggler data build
 
