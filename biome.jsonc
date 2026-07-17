@@ -14,7 +14,9 @@
       "!!**/.ruff_cache",
       "!!**/.pyright",
       "!!data/raw",
+      "!!data/sources",
       "!!data/interim",
+      "!!data/public",
       "!!**/tests/fixtures"
     ]
   },

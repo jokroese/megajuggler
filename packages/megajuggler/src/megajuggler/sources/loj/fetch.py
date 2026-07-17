@@ -1,142 +1,154 @@
 from __future__ import annotations
 
-import json
-import time
-from collections.abc import Iterable
+import hashlib
+import shutil
+import tarfile
+import tempfile
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
 
 import httpx
 import typer
-from rich.progress import track
 
-from megajuggler.paths import raw_loj_dir, raw_loj_media_dir
-from megajuggler.sources.loj.models import LojMedia
-from megajuggler.sources.loj.parse import LOJ_BASE_URL, parse_homepage_links, parse_trick_page
+from megajuggler.paths import (
+    loj_media_archive_path,
+    loj_media_dir,
+    loj_repository_dir,
+    loj_source_archive_path,
+    loj_sources_dir,
+)
+from megajuggler.sources.lock import LibraryOfJugglingLock, load_sources_lock
+from megajuggler.sources.loj.import_repository import import_repository
 
 USER_AGENT = "megajuggler/0.1 (+https://github.com/jokroese/megajuggler)"
+COMMIT_MARKER = ".source-commit"
 
 
-def fetch_homepage(
-    *,
-    output_dir: Path | None = None,
-    base_url: str = LOJ_BASE_URL,
-    force: bool = False,
-) -> Path:
-    output_dir = output_dir or raw_loj_dir()
-    output_path = output_dir / "Home.html"
-    fetch_url_to_path(
-        url=urljoin(base_url, "Home.html"),
-        output_path=output_path,
+def fetch_library_of_juggling(*, force: bool = False) -> Path:
+    """Download, verify, and extract the pinned Library of Juggling sources."""
+    lock = load_sources_lock().libraryofjuggling
+    sources_dir = loj_sources_dir()
+    sources_dir.mkdir(parents=True, exist_ok=True)
+
+    source_archive = loj_source_archive_path()
+    media_archive = loj_media_archive_path()
+    repository_dir = loj_repository_dir()
+
+    ensure_cached_file(
+        url=lock.source_archive_url,
+        output_path=source_archive,
+        expected_sha256=lock.source_archive_sha256,
         force=force,
     )
-    return output_path
-
-
-def fetch_all_tricks(
-    *,
-    output_dir: Path | None = None,
-    base_url: str = LOJ_BASE_URL,
-    delay_seconds: float = 0.25,
-    force: bool = False,
-    fetch_media: bool = True,
-    media_output_dir: Path | None = None,
-) -> list[Path]:
-    output_dir = output_dir or raw_loj_dir()
-    homepage_path = fetch_homepage(output_dir=output_dir, base_url=base_url, force=force)
-    homepage_html = homepage_path.read_text(encoding="utf-8")
-    links = parse_homepage_links(homepage_html, base_url=base_url)
-
-    written: list[Path] = []
-    for link in track(links, description="Fetching Library of Juggling tricks"):
-        output_path = output_dir / url_to_cache_path(str(link.url), base_url=base_url)
-        fetch_url_to_path(
-            url=str(link.url),
-            output_path=output_path,
-            force=force,
-        )
-        written.append(output_path)
-
-        if fetch_media:
-            try:
-                trick = parse_trick_page(
-                    output_path.read_text(encoding="utf-8"),
-                    source_url=str(link.url),
-                    relative_path=str(url_to_cache_path(str(link.url), base_url=base_url)),
-                )
-                fetch_trick_media(trick.media, output_dir=media_output_dir, force=force)
-            except ValueError as caught:
-                typer.echo(f"Could not parse media for {link.url}: {caught}")
-
-        time.sleep(delay_seconds)
-
-    manifest_path = output_dir / "manifest.json"
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_path.write_text(
-        json.dumps([link.model_dump(mode="json") for link in links], indent=2) + "\n",
-        encoding="utf-8",
+    ensure_cached_file(
+        url=str(lock.media_archive_url),
+        output_path=media_archive,
+        expected_sha256=lock.media_archive_sha256,
+        force=force,
     )
-    return written
+    ensure_repository_extracted(
+        source_archive,
+        repository_dir,
+        commit=lock.commit,
+        force=force,
+    )
+    import_repository(
+        repository_dir,
+        media_archive=media_archive,
+        media_output_dir=loj_media_dir(),
+    )
+    return sources_dir
 
 
-def fetch_url_to_path(*, url: str, output_path: Path, force: bool = False) -> None:
-    if output_path.exists() and not force:
-        typer.echo(f"Already cached: {output_path}")
-        return
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with httpx.Client(
-        timeout=20.0,
-        follow_redirects=True,
-        headers={"User-Agent": USER_AGENT},
-    ) as client:
-        response = client.get(url)
-        response.raise_for_status()
-
-    output_path.write_text(response.text, encoding="utf-8")
-    typer.echo(f"Fetched {url} -> {output_path}")
-
-
-def fetch_binary_url_to_path(*, url: str, output_path: Path, force: bool = False) -> None:
-    if output_path.exists() and not force:
-        typer.echo(f"Already cached: {output_path}")
-        return
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with httpx.Client(
-        timeout=20.0,
-        follow_redirects=True,
-        headers={"User-Agent": USER_AGENT},
-    ) as client:
-        response = client.get(url)
-        response.raise_for_status()
-
-    output_path.write_bytes(response.content)
-    typer.echo(f"Fetched {url} -> {output_path}")
-
-
-def fetch_trick_media(
-    media: Iterable[LojMedia], *, output_dir: Path | None = None, force: bool = False
+def ensure_cached_file(
+    *,
+    url: str,
+    output_path: Path,
+    expected_sha256: str,
+    force: bool = False,
 ) -> None:
-    output_dir = output_dir or raw_loj_media_dir()
-    for item in media:
-        fetch_binary_url_to_path(
-            url=str(item.url),
-            output_path=output_dir / url_to_media_cache_path(str(item.url)),
-            force=force,
-        )
+    if output_path.is_file() and not force:
+        digest = sha256_file(output_path)
+        if digest == expected_sha256:
+            typer.echo(f"Already cached: {output_path}")
+            return
+        typer.echo(f"Checksum mismatch for {output_path}; re-downloading.")
+
+    download_file(url=url, output_path=output_path)
+    digest = sha256_file(output_path)
+    if digest != expected_sha256:
+        output_path.unlink(missing_ok=True)
+        msg = f"Checksum mismatch for {url}: expected {expected_sha256}, got {digest}"
+        raise ValueError(msg)
+    typer.echo(f"Verified {output_path}")
 
 
-def url_to_cache_path(url: str, *, base_url: str = LOJ_BASE_URL) -> Path:
-    base_path = urlparse(base_url).path.rstrip("/")
-    parsed = urlparse(url)
-    relative = parsed.path.removeprefix(base_path).lstrip("/")
-    if not relative:
-        relative = "Home.html"
-    return Path(relative)
+def ensure_repository_extracted(
+    source_archive: Path,
+    repository_dir: Path,
+    *,
+    commit: str,
+    force: bool = False,
+) -> None:
+    marker_path = loj_sources_dir() / COMMIT_MARKER
+    if (
+        not force
+        and repository_dir.is_dir()
+        and (repository_dir / "_data" / "tricks.yml").is_file()
+        and marker_path.is_file()
+        and marker_path.read_text(encoding="utf-8").strip() == commit
+    ):
+        typer.echo(f"Already extracted: {repository_dir}")
+        return
+
+    extract_source_archive(source_archive, repository_dir)
+    marker_path.write_text(commit + "\n", encoding="utf-8")
+    typer.echo(f"Extracted repository to {repository_dir}")
 
 
-def url_to_media_cache_path(url: str) -> Path:
-    parsed = urlparse(url)
-    relative = parsed.path.lstrip("/")
-    return Path(relative)
+def extract_source_archive(source_archive: Path, repository_dir: Path) -> None:
+    if repository_dir.exists():
+        shutil.rmtree(repository_dir)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        with tarfile.open(source_archive, "r:gz") as archive:
+            archive.extractall(tmp_dir, filter="data")
+
+        children = [path for path in tmp_dir.iterdir() if path.is_dir()]
+        if len(children) != 1:
+            msg = f"Expected a single top-level directory in {source_archive}"
+            raise ValueError(msg)
+
+        shutil.move(str(children[0]), str(repository_dir))
+
+
+def download_file(*, url: str, output_path: Path) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    partial_path = output_path.with_suffix(output_path.suffix + ".partial")
+    with httpx.Client(
+        timeout=60.0,
+        follow_redirects=True,
+        headers={"User-Agent": USER_AGENT},
+    ) as client:
+        with client.stream("GET", url) as response:
+            response.raise_for_status()
+            with partial_path.open("wb") as handle:
+                for chunk in response.iter_bytes():
+                    handle.write(chunk)
+    partial_path.replace(output_path)
+    typer.echo(f"Fetched {url} -> {output_path}")
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def loj_lock() -> LibraryOfJugglingLock:
+    return load_sources_lock().libraryofjuggling

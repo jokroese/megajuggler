@@ -10,8 +10,10 @@ __pycache__/
 apps/web/.svelte-kit/
 apps/web/build/
 
-data/raw/
+data/sources/
 data/interim/
+data/public/
+data/raw/
 
 .DS_Store
 .env
@@ -20,7 +22,6 @@ data/interim/
 
 repomix-output.xml
 
-data/public/
-
-# apps/web/static/data is generated, deployable input and is committed.
-# Raw, interim, and duplicate public build directories remain ignored above.
+# apps/web/static/data is the reviewed deployable dataset and is committed.
+# Upstream caches, interim parses, and duplicate public builds remain ignored.
+# sources.lock.json pins upstream revisions and is tracked.

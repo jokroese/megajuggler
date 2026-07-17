@@ -1,0 +1,9 @@
+{
+  "libraryofjuggling": {
+    "repository": "https://github.com/IanConvy/libraryofjuggling",
+    "commit": "7c4115936c31909429efc7e7a634055f9a849d0f",
+    "sourceArchiveSha256": "fd59a527081eeb897c723659e3cb837996668acd71a0389ef13f86f15b2e8cc2",
+    "mediaArchiveUrl": "https://storage.googleapis.com/icpublicstuff/projects/libraryofjuggling/juggling_gifs.zip",
+    "mediaArchiveSha256": "149e911b074e555bc7a8f1c2b90afd8b496300e7463907175dd2288ec0338913"
+  }
+}

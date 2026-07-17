@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from megajuggler.export.public_data import build_public_tricks
-from megajuggler.sources.loj.export import parse_cached_homepage, parse_cached_tricks
-from megajuggler.sources.loj.fetch import fetch_all_tricks, fetch_homepage
+from megajuggler.paths import loj_media_archive_path, loj_repository_dir
+from megajuggler.sources.loj.fetch import fetch_library_of_juggling
+from megajuggler.sources.loj.import_repository import import_repository
 
 app = typer.Typer(help="Megajuggler data tooling.")
 
@@ -19,29 +19,9 @@ app.add_typer(loj_app, name="loj")
 app.add_typer(data_app, name="data")
 app.add_typer(schema_app, name="schema")
 
-RawDirOption = Annotated[
-    Path | None,
-    typer.Option(help="Raw Library of Juggling cache directory."),
-]
-OutputDirOption = Annotated[
-    Path | None,
-    typer.Option(help="Output directory."),
-]
-InterimOutputDirOption = Annotated[
-    Path | None,
-    typer.Option(help="Interim output directory."),
-]
 ForceOption = Annotated[
     bool,
-    typer.Option(help="Overwrite cached files."),
-]
-DelaySecondsOption = Annotated[
-    float,
-    typer.Option(help="Delay between trick-page requests."),
-]
-FetchMediaOption = Annotated[
-    bool,
-    typer.Option(help="Cache Library of Juggling animation GIFs."),
+    typer.Option("--force", help="Re-download and re-extract even when the cache matches."),
 ]
 CopyToWebStaticOption = Annotated[
     bool,
@@ -49,60 +29,38 @@ CopyToWebStaticOption = Annotated[
 ]
 
 
-@loj_app.command("fetch-home")
-def loj_fetch_home(
-    output_dir: OutputDirOption = None,
-    force: ForceOption = False,
-) -> None:
-    """Fetch the Library of Juggling homepage into data/raw."""
-    output_path = fetch_homepage(output_dir=output_dir, force=force)
-    typer.echo(f"Wrote {output_path}")
-
-
 @loj_app.command("fetch")
-def loj_fetch(
-    output_dir: OutputDirOption = None,
-    delay_seconds: DelaySecondsOption = 0.25,
-    force: ForceOption = False,
-    fetch_media: FetchMediaOption = True,
-) -> None:
-    """Fetch the Library of Juggling homepage, trick pages, and animation media."""
-    paths = fetch_all_tricks(
-        output_dir=output_dir,
-        delay_seconds=delay_seconds,
-        force=force,
-        fetch_media=fetch_media,
-    )
-    typer.echo(f"Cached {len(paths)} trick pages")
-
-
-@loj_app.command("parse-home")
-def loj_parse_home(
-    raw_dir: RawDirOption = None,
-    output_dir: InterimOutputDirOption = None,
-) -> None:
-    """Parse cached Library of Juggling homepage links."""
-    output_path = parse_cached_homepage(raw_dir=raw_dir, output_dir=output_dir)
-    typer.echo(f"Wrote {output_path}")
-
-
-@loj_app.command("parse")
-def loj_parse(
-    raw_dir: RawDirOption = None,
-    output_dir: InterimOutputDirOption = None,
-) -> None:
-    """Parse cached Library of Juggling trick pages."""
-    links_path = parse_cached_homepage(raw_dir=raw_dir, output_dir=output_dir)
-    tricks_path = parse_cached_tricks(raw_dir=raw_dir, output_dir=output_dir)
-    typer.echo(f"Wrote {links_path}")
-    typer.echo(f"Wrote {tricks_path}")
+def loj_fetch(force: ForceOption = False) -> None:
+    """Download and extract the pinned Library of Juggling source archives."""
+    sources_dir = fetch_library_of_juggling(force=force)
+    typer.echo(f"Library of Juggling sources ready at {sources_dir}")
 
 
 @data_app.command("build")
 def data_build(
     copy_to_web_static: CopyToWebStaticOption = True,
 ) -> None:
-    """Build validated public JSON data."""
+    """Build validated public JSON data from the local source cache."""
+    repository_dir = loj_repository_dir()
+    media_archive = loj_media_archive_path()
+    if not repository_dir.is_dir():
+        msg = (
+            f"Missing local Library of Juggling repository at {repository_dir}. "
+            "Run `megajuggler loj fetch` first."
+        )
+        raise typer.BadParameter(msg)
+    if not media_archive.is_file():
+        msg = (
+            f"Missing local Library of Juggling media archive at {media_archive}. "
+            "Run `megajuggler loj fetch` first."
+        )
+        raise typer.BadParameter(msg)
+
+    interim_path = import_repository(
+        repository_dir,
+        media_archive=media_archive,
+    )
+    typer.echo(f"Wrote {interim_path}")
     output_path = build_public_tricks(copy_to_web_static=copy_to_web_static)
     typer.echo(f"Wrote {output_path}")
 
