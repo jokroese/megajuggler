@@ -15,6 +15,8 @@ export type TrickBuckets = {
   blocked: Trick[];
 };
 
+export type TrickStatus = "known" | "learnable" | "blocked";
+
 export type DifficultyFilter = "all" | "easy" | "medium" | "hard";
 
 export type TrickFilters = {
@@ -51,6 +53,14 @@ export function bucketTricks(tricks: Trick[], knownIds: Set<string>): TrickBucke
   return { known, learnable, blocked };
 }
 
+export function trickStatus(trick: Trick, knownIds: Set<string>): TrickStatus {
+  if (knownIds.has(trick.id)) {
+    return "known";
+  }
+
+  return trick.prerequisites.every((id) => knownIds.has(id)) ? "learnable" : "blocked";
+}
+
 export function filterTricks(tricks: Trick[], filters: TrickFilters): Trick[] {
   const query = filters.query.trim().toLowerCase();
 
@@ -69,6 +79,10 @@ export function filterTricks(tricks: Trick[], filters: TrickFilters): Trick[] {
 
 export function trickTitleById(tricks: Trick[]): Map<string, string> {
   return new Map(tricks.map((trick) => [trick.id, trick.title]));
+}
+
+export function tricksById(tricks: Trick[]): Map<string, Trick> {
+  return new Map(tricks.map((trick) => [trick.id, trick]));
 }
 
 export function prerequisiteTitles(trick: Trick, titles: Map<string, string>): string[] {
