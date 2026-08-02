@@ -50,7 +50,9 @@ export function parseProgressImport(raw: string): Set<string> {
     return idsFromUnknownArray(parsed);
   }
 
-  throw new Error("Progress file must contain a Megajuggler progress export.");
+  throw new Error(
+    "That doesn't look like a Megajuggler backup. Choose the JSON file you previously saved with Export backup.",
+  );
 }
 
 function parseKnownIds(raw: string): Set<string> {

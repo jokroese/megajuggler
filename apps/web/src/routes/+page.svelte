@@ -23,19 +23,24 @@
     unlockCountsByTrickId,
   } from "$lib/tricks";
 
-  const DIFFICULTIES = new Set<DifficultyFilter>(["all", "easy", "medium", "hard"]);
+  const DIFFICULTIES = new Set<DifficultyFilter>([
+    "all",
+    "easy",
+    "medium",
+    "hard",
+  ]);
   const DIFFICULTY_OPTIONS: { key: DifficultyFilter; label: string }[] = [
     { key: "all", label: "All" },
-    { key: "easy", label: "Easy" },
-    { key: "medium", label: "Medium" },
-    { key: "hard", label: "Hard" },
+    { key: "easy", label: "Easy (1–3)" },
+    { key: "medium", label: "Medium (4–6)" },
+    { key: "hard", label: "Hard (7–10)" },
   ];
 
   const ALL_STATUSES: TrickStatus[] = ["known", "learnable", "blocked"];
   const STATUS_LABEL: Record<TrickStatus, string> = {
     known: "Known",
-    learnable: "Learnable",
-    blocked: "Blocked",
+    learnable: "Ready to learn",
+    blocked: "Not ready yet",
   };
   type Preset = {
     key: "explore" | "learn" | "practice";
@@ -48,7 +53,8 @@
       key: "explore",
       label: "Explore",
       statuses: ["known", "learnable", "blocked"],
-      description: "See everything at once — known, learnable, and blocked tricks together.",
+      description:
+        "See everything at once — known, ready to learn, and not ready yet.",
     },
     {
       key: "learn",
@@ -60,9 +66,12 @@
       key: "practice",
       label: "Practice",
       statuses: ["known"],
-      description: "Tricks you already know, to keep sharp.",
+      description: "Tricks you already know, to keep practising.",
     },
   ];
+
+  const LOAD_ERROR_MESSAGE =
+    "Couldn't load the trick list. Check your connection and refresh the page.";
 
   function statusSetsEqual(a: TrickStatus[], b: Set<TrickStatus>): boolean {
     return a.length === b.size && a.every((status) => b.has(status));
@@ -90,6 +99,12 @@
     difficulty,
   });
 
+  let filtersActive = $derived(
+    query.trim() !== DEFAULT_TRICK_FILTERS.query ||
+      objectCount !== DEFAULT_TRICK_FILTERS.objectCount ||
+      difficulty !== DEFAULT_TRICK_FILTERS.difficulty,
+  );
+
   // Keep the local filter state in sync when the user lands on, refreshes,
   // or moves back/forward to a filtered URL.
   $effect(() => {
@@ -106,7 +121,11 @@
   $effect(() => {
     const nextSearch = filterSearchParams().toString();
     const nextSearchWithPrefix = nextSearch ? `?${nextSearch}` : "";
-    if (!browser || !hasReadInitialUrl || nextSearchWithPrefix === page.url.search) {
+    if (
+      !browser ||
+      !hasReadInitialUrl ||
+      nextSearchWithPrefix === page.url.search
+    ) {
       return;
     }
     lastWrittenSearch = nextSearchWithPrefix;
@@ -127,9 +146,13 @@
     key: TrickStatus;
     status: TrickStatus;
     heading: string;
-    subheading: string;
     color: string;
     tricks: Trick[];
+  };
+
+  type EmptyState = {
+    title: string;
+    body: string | null;
   };
 
   let allSectionDefs = $derived<TrickSection[]>([
@@ -137,42 +160,50 @@
       key: "known",
       status: "known",
       heading: "Known",
-      subheading: "Tricks you already know.",
       color: "var(--accent-blue)",
       tricks: buckets.known,
     },
     {
       key: "learnable",
       status: "learnable",
-      heading: "Learn next",
-      subheading: "Tricks where you already know every prerequisite.",
+      heading: "Ready to learn",
       color: "var(--accent-yellow)",
       tricks: buckets.learnable,
     },
     {
       key: "blocked",
       status: "blocked",
-      heading: "Blocked",
-      subheading: "Tricks where at least one prerequisite is still missing.",
+      heading: "Not ready yet",
       color: "var(--accent-red)",
       tricks: buckets.blocked,
     },
   ]);
 
-  let sections = $derived(allSectionDefs.filter((section) => visibleStatuses.has(section.key)));
+  let sections = $derived(
+    allSectionDefs.filter(
+      (section) =>
+        visibleStatuses.has(section.key) &&
+        !(section.key === "blocked" && section.tricks.length === 0),
+    ),
+  );
 
   let statTiles = $derived(
     [
-      { key: "known" as const, label: "Known", count: buckets.known.length, color: "var(--accent-blue)" },
+      {
+        key: "known" as const,
+        label: "Known",
+        count: buckets.known.length,
+        color: "var(--accent-blue)",
+      },
       {
         key: "learnable" as const,
-        label: "Learnable",
+        label: "Ready to learn",
         count: buckets.learnable.length,
         color: "var(--accent-yellow)",
       },
       {
         key: "blocked" as const,
-        label: "Blocked",
+        label: "Not ready yet",
         count: buckets.blocked.length,
         color: "var(--accent-red)",
       },
@@ -182,7 +213,9 @@
     })),
   );
 
-  let activePreset = $derived(PRESETS.find((preset) => statusSetsEqual(preset.statuses, visibleStatuses)));
+  let activePreset = $derived(
+    PRESETS.find((preset) => statusSetsEqual(preset.statuses, visibleStatuses)),
+  );
   let modeDescription = $derived(
     activePreset
       ? activePreset.description
@@ -199,7 +232,10 @@
 
     function handleClick(event: MouseEvent) {
       const target = event.target as Node;
-      if (settingsButtonEl?.contains(target) || settingsMenuEl?.contains(target)) {
+      if (
+        settingsButtonEl?.contains(target) ||
+        settingsMenuEl?.contains(target)
+      ) {
         return;
       }
       settingsOpen = false;
@@ -222,16 +258,40 @@
       }
       tricks = await response.json();
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : "Failed to load tricks.";
+      console.error(caught);
+      error = LOAD_ERROR_MESSAGE;
     } finally {
       isLoading = false;
     }
   });
 
+  function emptyStateFor(section: TrickStatus): EmptyState {
+    if (filtersActive) {
+      return { title: "No tricks match these filters.", body: null };
+    }
+
+    if (section === "known") {
+      return {
+        title: "Mark the tricks you can already do.",
+        body: "New to juggling? Start by learning Cascade.",
+      };
+    }
+
+    if (section === "learnable") {
+      return {
+        title: "You've learnt every trick in Megajuggler!",
+        body: "Congratulations!",
+      };
+    }
+
+    return { title: "", body: null };
+  }
+
   function readFiltersFromSearchParams(params: URLSearchParams) {
     query = params.get("q") ?? DEFAULT_TRICK_FILTERS.query;
     const balls = params.get("balls");
-    objectCount = balls === null || balls === "all" ? "all" : parseObjectCount(balls);
+    objectCount =
+      balls === null || balls === "all" ? "all" : parseObjectCount(balls);
     const urlDifficulty = params.get("difficulty");
     difficulty =
       urlDifficulty && DIFFICULTIES.has(urlDifficulty as DifficultyFilter)
@@ -338,16 +398,19 @@
       const importedIds = parseProgressImport(await file.text());
       knownIds = importedIds;
       saveKnownIds(knownIds);
-      importMessage = `Imported ${knownIds.size} known trick${knownIds.size === 1 ? "" : "s"}.`;
+      importMessage = `Replaced your progress with ${knownIds.size} trick${knownIds.size === 1 ? "" : "s"} from the backup.`;
     } catch (caught) {
-      importMessage = caught instanceof Error ? caught.message : "Could not import progress file.";
+      importMessage =
+        caught instanceof Error
+          ? caught.message
+          : "Could not import progress file.";
     }
   }
 </script>
 
 <svelte:head>
-  <title>Megajuggler</title>
-  <meta name="description" content="Track juggling tricks and find what to learn next." />
+  <title>Megajuggler — Find your next juggling trick</title>
+  <meta name="description" content="Find your next juggling trick." />
 </svelte:head>
 
 <div class="page">
@@ -357,12 +420,18 @@
         <div class="mark">
           <div class="mark-square" style="background: var(--accent-red)"></div>
           <div class="mark-square" style="background: var(--accent-blue)"></div>
-          <div class="mark-square" style="background: var(--accent-yellow)"></div>
-          <div class="mark-square" style="background: oklch(28% 0.02 255)"></div>
+          <div
+            class="mark-square"
+            style="background: var(--accent-yellow)"
+          ></div>
+          <div
+            class="mark-square"
+            style="background: oklch(28% 0.02 255)"
+          ></div>
         </div>
         <div>
           <h1>Megajuggler</h1>
-          <p class="tagline">Track what you know, and find what's next.</p>
+          <p class="tagline">Find your next juggling trick.</p>
         </div>
       </div>
 
@@ -380,12 +449,24 @@
         </button>
         {#if settingsOpen}
           <div class="settings-menu" bind:this={settingsMenuEl}>
-            <button type="button" class="settings-menu-item" onclick={handleExportClick}>
-              Export progress
+            <button
+              type="button"
+              class="settings-menu-item"
+              onclick={handleExportClick}
+            >
+              Export backup
             </button>
-            <button type="button" class="settings-menu-item" onclick={handleImportClick}>
-              Import progress
+            <button
+              type="button"
+              class="settings-menu-item"
+              onclick={handleImportClick}
+            >
+              Restore backup
             </button>
+            <p class="settings-note">
+              Progress is saved on this device only. Export a backup if you want
+              to keep it safe or move it to another device.
+            </p>
           </div>
         {/if}
         <input
@@ -433,13 +514,19 @@
           type="search"
           class="search-input"
           bind:value={query}
-          placeholder="Search title, ID, or siteswap"
+          placeholder="Search tricks or siteswaps"
           autocomplete="off"
         />
-        <select class="balls-select" bind:value={objectCount} disabled={isLoading}>
-          <option value="all">All balls</option>
+        <select
+          class="balls-select"
+          bind:value={objectCount}
+          disabled={isLoading}
+        >
+          <option value="all">Any ball count</option>
           {#each objectCounts as count}
-            <option value={count}>{count} balls</option>
+            <option value={count}
+              >{count} {count === 1 ? "ball" : "balls"}</option
+            >
           {/each}
         </select>
         <fieldset class="difficulty-group">
@@ -455,7 +542,9 @@
             </button>
           {/each}
         </fieldset>
-        <button type="button" class="ghost-button" onclick={clearFilters}>Clear filters</button>
+        <button type="button" class="ghost-button" onclick={clearFilters}
+          >Clear filters</button
+        >
       </div>
     </div>
 
@@ -469,15 +558,23 @@
       <p class="status-text" role="alert">{error}</p>
     {:else}
       {#each sections as section (section.key)}
+        {@const empty = emptyStateFor(section.key)}
         <section class="trick-section">
           <div class="section-heading-row">
-            <div class="section-swatch" style={`background:${section.color}`}></div>
+            <div
+              class="section-swatch"
+              style={`background:${section.color}`}
+            ></div>
             <h2>{section.heading}</h2>
           </div>
-          <p class="section-subheading">{section.subheading}</p>
 
           {#if section.tricks.length === 0}
-            <div class="empty-state">No tricks match the current filters.</div>
+            <div class="empty-state">
+              <p class="empty-title">{empty.title}</p>
+              {#if empty.body}
+                <p class="empty-body">{empty.body}</p>
+              {/if}
+            </div>
           {:else}
             <div class="trick-grid">
               {#each section.tricks as trick (trick.id)}
@@ -552,7 +649,7 @@
     position: absolute;
     top: 46px;
     right: 0;
-    width: 200px;
+    width: 260px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -576,6 +673,15 @@
 
   .settings-menu-item:hover {
     background: var(--surface-alt);
+  }
+
+  .settings-note {
+    margin: 6px 4px 4px;
+    padding: 8px 6px 4px;
+    border-top: 1px solid var(--border);
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text-tertiary);
   }
 
   .mark {
@@ -780,7 +886,7 @@
     display: flex;
     align-items: baseline;
     gap: 10px;
-    margin-bottom: 4px;
+    margin-bottom: 16px;
   }
 
   .section-swatch {
@@ -795,12 +901,6 @@
     font-weight: 700;
   }
 
-  .section-subheading {
-    margin: 0 0 16px;
-    font-size: 13px;
-    color: var(--text-tertiary);
-  }
-
   .empty-state {
     border: 1px dashed var(--border-dashed);
     border-radius: 12px;
@@ -808,6 +908,20 @@
     text-align: center;
     color: var(--text-tertiary);
     font-size: 14px;
+  }
+
+  .empty-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .empty-body {
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-tertiary);
   }
 
   .trick-grid {

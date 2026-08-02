@@ -33,9 +33,11 @@
   let known = $derived(status === "known");
   let showKnownToggle = $derived(status !== "blocked");
   let showPath = $derived(trick.prerequisites.length > 0);
-  let pathLabel = $derived(status === "blocked" ? "Path to unlock" : "Built from");
-  let unlocksText = $derived(
-    status === "learnable" && unlockCount > 0 ? `Unlocks ${unlockCount} more →` : null,
+  let pathLabel = "Built from";
+  let leadsToText = $derived(
+    status === "learnable" && unlockCount > 0
+      ? `Leads to ${unlockCount} more trick${unlockCount === 1 ? "" : "s"}`
+      : null,
   );
   let videoFailed = $state(false);
 
@@ -93,7 +95,7 @@
   <div class="thumb" class:has-video={!videoFailed}>
     {#if videoFailed}
       <div class="thumb-pattern"></div>
-      <span class="thumb-label">trick animation</span>
+      <span class="thumb-label">Trick animation unavailable</span>
     {:else}
       <video
         class="trick-animation"
@@ -106,7 +108,7 @@
         aria-label={`${trick.title} animation`}
         onerror={handleVideoError}
       >
-        Your browser cannot play this animation.
+        This animation couldn't be played.
       </video>
     {/if}
     {#if trick.object_count}
@@ -136,7 +138,7 @@
           onclick={handleToggleKnown}
           aria-pressed="false"
         >
-          Mark as known
+          I can do this
         </button>
       {/if}
       {#if trick.difficulty}
@@ -174,8 +176,8 @@
 
     <div class="footer">
       <a href={trick.source_url} target="_blank" rel="noreferrer">Open Library of Juggling ↗</a>
-      {#if unlocksText}
-        <span class="unlocks">{unlocksText}</span>
+      {#if leadsToText}
+        <span class="leads-to">{leadsToText}</span>
       {/if}
     </div>
   </div>
@@ -395,7 +397,7 @@
     text-decoration: none;
   }
 
-  .unlocks {
+  .leads-to {
     font-size: 11px;
     color: var(--text-tertiary);
   }

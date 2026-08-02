@@ -1,7 +1,7 @@
 {
   "name": "Megajuggler",
   "short_name": "Megajuggler",
-  "description": "Track juggling tricks and find what to learn next.",
+  "description": "Find your next juggling trick.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#080e16",
