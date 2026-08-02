@@ -1,191 +1,402 @@
 <script lang="ts">
-  import { animationUrl, descriptionPreview, type Trick } from "./tricks";
-
-  type LineageMode = "from" | "missing" | "none";
+  import {
+    animationUrl,
+    descriptionPreview,
+    type Trick,
+    type TrickStatus,
+    trickStatus,
+  } from "./tricks";
 
   let {
     trick,
-    checked = false,
-    checkboxId,
-    showCheckbox = false,
-    lineageMode = "none",
-    lineageText = "",
-    insights = [],
+    status,
+    knownIds,
+    tricksById,
+    unlockCount = 0,
     onKnownChange,
   }: {
     trick: Trick;
-    checked?: boolean;
-    checkboxId?: string;
-    showCheckbox?: boolean;
-    lineageMode?: LineageMode;
-    lineageText?: string;
-    insights?: string[];
+    status: TrickStatus;
+    knownIds: Set<string>;
+    tricksById: Map<string, Trick>;
+    unlockCount?: number;
     onKnownChange?: (id: string, known: boolean) => void;
   } = $props();
 
+  const STATUS_COLOR: Record<TrickStatus, string> = {
+    known: "var(--accent-blue)",
+    learnable: "var(--accent-yellow)",
+    blocked: "var(--accent-red)",
+  };
+
   let preview = $derived(descriptionPreview(trick.description));
+  let known = $derived(status === "known");
+  let showKnownToggle = $derived(status !== "blocked");
+  let showPath = $derived(trick.prerequisites.length > 0);
+  let pathLabel = $derived(status === "blocked" ? "Path to unlock" : "Built from");
+  let unlocksText = $derived(
+    status === "learnable" && unlockCount > 0 ? `Unlocks ${unlockCount} more →` : null,
+  );
+  let videoFailed = $state(false);
 
-  function handleKnownChange(event: Event) {
-    if (!onKnownChange) {
-      return;
-    }
+  type PathNode = {
+    key: string;
+    label: string;
+    connector: "+" | "→" | null;
+    shape: "circle" | "square";
+    color: string;
+    filled: boolean;
+  };
 
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) {
-      return;
-    }
+  let pathNodes = $derived.by<PathNode[]>(() => {
+    const prereqNodes: PathNode[] = trick.prerequisites.map((id, index) => {
+      const prereqTrick = tricksById.get(id);
+      const prereqStatus: TrickStatus = prereqTrick ? trickStatus(prereqTrick, knownIds) : "blocked";
+      const color =
+        prereqStatus === "known"
+          ? "var(--accent-blue)"
+          : prereqStatus === "learnable"
+            ? "var(--accent-yellow)"
+            : "var(--accent-red)";
+      return {
+        key: id,
+        label: prereqTrick?.title ?? id,
+        connector: index > 0 ? "+" : null,
+        shape: "circle",
+        color,
+        filled: prereqStatus === "known",
+      };
+    });
 
-    onKnownChange(trick.id, input.checked);
+    const current: PathNode = {
+      key: trick.id,
+      label: trick.title,
+      connector: prereqNodes.length > 0 ? "→" : null,
+      shape: "square",
+      color: STATUS_COLOR[status],
+      filled: status === "known",
+    };
+
+    return [...prereqNodes, current];
+  });
+
+  function handleToggleKnown() {
+    onKnownChange?.(trick.id, !known);
+  }
+
+  function handleVideoError() {
+    videoFailed = true;
   }
 </script>
 
 <article class="trick-card">
-  <video
-    class="trick-animation"
-    src={animationUrl(trick)}
-    autoplay
-    loop
-    muted
-    playsinline
-    preload="metadata"
-    width="160"
-    aria-label={`${trick.title} animation`}
-  >
-    Your browser cannot play this animation.
-  </video>
-
-  <div class="trick-content">
-    {#if showCheckbox}
-      <label for={checkboxId}>
-        <input
-          id={checkboxId}
-          type="checkbox"
-          {checked}
-          aria-label={`Mark ${trick.title} as known`}
-          onchange={handleKnownChange}
-        />
-        <strong>{trick.title}</strong>
-      </label>
+  <div class="thumb" class:has-video={!videoFailed}>
+    {#if videoFailed}
+      <div class="thumb-pattern"></div>
+      <span class="thumb-label">trick animation</span>
     {:else}
-      <strong>{trick.title}</strong>
+      <video
+        class="trick-animation"
+        src={animationUrl(trick)}
+        autoplay
+        loop
+        muted
+        playsinline
+        preload="metadata"
+        aria-label={`${trick.title} animation`}
+        onerror={handleVideoError}
+      >
+        Your browser cannot play this animation.
+      </video>
     {/if}
+    {#if trick.object_count}
+      <span class="balls-chip">{trick.object_count} ball{trick.object_count === 1 ? "" : "s"}</span>
+    {/if}
+  </div>
 
-    <div class="meta">
-      {#if trick.object_count}
-        <span>{trick.object_count} ball{trick.object_count === 1 ? "" : "s"}</span>
+  <div class="trick-body">
+    <div class="title-row">
+      <h3>{trick.title}</h3>
+    </div>
+
+    <div class="chip-row">
+      {#if showKnownToggle && known}
+        <button
+          type="button"
+          class="known-toggle known"
+          onclick={handleToggleKnown}
+          aria-pressed="true"
+        >
+          ✓ Known
+        </button>
+      {:else if showKnownToggle}
+        <button
+          type="button"
+          class="known-toggle"
+          onclick={handleToggleKnown}
+          aria-pressed="false"
+        >
+          Mark as known
+        </button>
       {/if}
       {#if trick.difficulty}
-        <span>Difficulty {trick.difficulty}/10</span>
+        <span class="chip">Difficulty {trick.difficulty}/10</span>
       {/if}
       {#if trick.siteswap}
-        <code>{trick.siteswap}</code>
+        <code class="chip mono">{trick.siteswap}</code>
       {/if}
     </div>
 
-    {#if lineageMode !== "none" && lineageText}
-      <p class="lineage">
-        {lineageMode === "from" ? "From" : "Missing"}: {lineageText}
-      </p>
-    {/if}
-
-    {#if insights.length > 0}
-      <ul class="insights" aria-label={`${trick.title} learning hints`}>
-        {#each insights as insight}
-          <li>{insight}</li>
-        {/each}
-      </ul>
+    {#if showPath}
+      <div class="path">
+        <div class="path-label">{pathLabel}</div>
+        <div class="path-row">
+          {#each pathNodes as node (node.key)}
+            {#if node.connector}
+              <span class="connector">{node.connector}</span>
+            {/if}
+            <div class="path-node">
+              <div
+                class="path-shape"
+                class:square={node.shape === "square"}
+                style={`--node-color:${node.color};background:${node.filled ? node.color : "transparent"}`}
+              ></div>
+              <span class="path-node-label">{node.label}</span>
+            </div>
+          {/each}
+        </div>
+      </div>
     {/if}
 
     {#if preview}
       <p class="description-preview">{preview}</p>
     {/if}
 
-    <p class="links">
-      <a href={trick.source_url} target="_blank" rel="noreferrer">Open LoJ page</a>
-    </p>
+    <div class="footer">
+      <a href={trick.source_url} target="_blank" rel="noreferrer">Open Library of Juggling ↗</a>
+      {#if unlocksText}
+        <span class="unlocks">{unlocksText}</span>
+      {/if}
+    </div>
   </div>
 </article>
 
 <style>
   .trick-card {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 1rem;
-    border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-    border-radius: 0.75rem;
-    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
 
-  .trick-content {
-    min-width: 0;
+  .thumb {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    background: var(--surface-alt);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .thumb.has-video {
+    background: white;
+  }
+
+  .thumb-pattern {
+    position: absolute;
+    inset: 0;
+    opacity: 0.5;
+    background-image: repeating-linear-gradient(
+      45deg,
+      var(--border) 0,
+      var(--border) 6px,
+      transparent 6px,
+      transparent 10px
+    );
+  }
+
+  .thumb-label {
+    position: relative;
+    z-index: 1;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11px;
+    color: var(--text-tertiary);
+    background: color-mix(in oklch, var(--bg) 70%, transparent);
+    padding: 4px 8px;
+    border-radius: 6px;
   }
 
   .trick-animation {
-    inline-size: 10rem;
-    max-inline-size: 30vw;
-    block-size: auto;
-    border-radius: 0.5rem;
-    background: color-mix(in srgb, currentColor 5%, transparent);
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
   }
 
-  .trick-card label {
+  .balls-chip {
+    position: absolute;
+    z-index: 3;
+    top: 8px;
+    left: 8px;
+    font-size: 11px;
+    background: color-mix(in oklch, var(--bg) 80%, transparent);
+    padding: 3px 7px;
+    border-radius: 6px;
+    color: var(--text-secondary);
+  }
+
+  .trick-body {
+    padding: 16px;
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
   }
 
-  .meta {
+  .title-row h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .chip-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 0.5rem;
-    opacity: 0.8;
+    gap: 6px;
+    margin-top: 8px;
+    align-items: center;
   }
 
-  .lineage,
-  .description-preview,
-  .links {
-    margin-block: 0.75rem 0;
+  .known-toggle {
+    flex: none;
+    white-space: nowrap;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 999px;
+    padding: 4px 10px;
+    border: 1.5px solid var(--border-strong);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
   }
 
-  .lineage {
-    font-size: 0.95rem;
+  .known-toggle.known {
+    border-color: var(--accent-blue);
+    background: var(--accent-blue);
+    color: white;
   }
 
-  .insights {
-    display: grid;
-    gap: 0.25rem;
-    margin-block: 0.75rem 0;
-    padding-inline-start: 1.25rem;
-    font-size: 0.95rem;
+  .chip {
+    flex: none;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    padding: 3px 8px;
+    border-radius: 999px;
   }
 
-  .insights li::marker {
-    color: color-mix(in srgb, currentColor 60%, transparent);
+  .chip.mono {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  .path {
+    margin-top: 14px;
+    padding: 12px 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .path-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-tertiary);
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+
+  .path-row {
+    display: flex;
+    align-items: flex-start;
+  }
+
+  .connector {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--node-grey-connector);
+    margin-top: 2px;
+    flex: none;
+    width: 16px;
+    text-align: center;
+  }
+
+  .path-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    width: 56px;
+    flex: none;
+  }
+
+  .path-shape {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex: none;
+    border: 2px solid var(--node-color);
+  }
+
+  .path-shape.square {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    border-width: 2.5px;
+  }
+
+  .path-node-label {
+    font-size: 10px;
+    color: var(--text-secondary);
+    text-align: center;
+    line-height: 1.2;
+    max-width: 56px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .description-preview {
-    max-width: 60rem;
+    margin: 12px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-secondary);
   }
 
-  .links {
+  .footer {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 12px;
   }
 
-  code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  .footer a {
+    font-size: 12.5px;
+    text-decoration: none;
   }
 
-  @media (max-width: 42rem) {
-    .trick-card {
-      grid-template-columns: 1fr;
-    }
-
-    .trick-animation {
-      inline-size: 100%;
-      max-inline-size: 20rem;
-    }
+  .unlocks {
+    font-size: 11px;
+    color: var(--text-tertiary);
   }
 </style>
