@@ -1,42 +1,43 @@
-# sv
+# Megajuggler web app
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+SvelteKit front end for Megajuggler: mark juggling tricks you can do, then see what you're ready to learn next.
 
-## Creating a project
+Progress is stored in the browser (`localStorage`) on this device only. Users can export and restore a JSON backup from the settings menu.
 
-If you're seeing this, you've probably already done this step. Congrats!
+## Local development
 
-```sh
-# create a new project
-npx sv create my-app
+From the repository root (with mise activated):
+
+```bash
+just install
+just dev
 ```
 
-To recreate this project with the same configuration:
+Or from this package:
 
-```sh
-# recreate this project
-pnpm dlx sv@0.16.1 create --template minimal --types ts --install pnpm apps/web
+```bash
+pnpm install
+pnpm run dev
 ```
 
-## Developing
+Open the printed local URL. The app serves trick data and animations from `static/data`.
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+## Data flow
 
-```sh
-npm run dev
+1. Upstream Library of Juggling sources are fetched and normalised by the monorepo data pipeline (`just fetch-loj`, `just data`).
+2. The reviewed public dataset is committed under `static/data` (`tricks.json`, skill units, MP4 animations).
+3. At runtime the app fetches `/data/tricks.json`, buckets tricks by known / ready to learn / not ready yet using prerequisites and the user's local known-trick set, and renders filterable sections.
 
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
+Deployment builds only from the committed public dataset; it does not fetch upstream sources.
 
-## Building
+## Build commands
 
-To create a production version of your app:
+| Command | Purpose |
+|---------|---------|
+| `pnpm run dev` | Development server |
+| `pnpm run build` | Production static build → `build/` |
+| `pnpm run preview` | Preview the production build |
+| `pnpm run check` | `svelte-check` / TypeScript |
+| `pnpm run test` | Unit tests (Vitest) |
 
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+From the repo root, prefer `just dev`, `just build`, `just preview`, and `just check`.

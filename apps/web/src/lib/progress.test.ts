@@ -42,7 +42,7 @@ describe("progress import/export", () => {
 
   test("rejects invalid progress", () => {
     expect(() => parseProgressImport(JSON.stringify({ nope: true }))).toThrow(
-      "Progress file must contain a Megajuggler progress export.",
+      "That doesn't look like a Megajuggler backup. Choose the JSON file you previously saved with Export backup.",
     );
   });
 });
